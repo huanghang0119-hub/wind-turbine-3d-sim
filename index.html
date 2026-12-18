@@ -1,0 +1,2291 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>微型风轮气动特性探究 · 3D 实验仿真台</title>
+  <link rel="stylesheet" href="./vendor/fonts.css">
+  <script src="./vendor/three.min.js"></script>
+  <script>if(typeof THREE==='undefined'){document.write('<script src="https://cdn.staticfile.net/three.js/r128/three.min.js"><\/script>');}</script>
+  <script>if(typeof THREE==='undefined'){document.write('<script src="https://unpkg.com/three@0.128.0/build/three.min.js"><\/script>');}</script>
+  <style>
+    :root {
+      --bg-top: #f4f6f9;
+      --bg-bottom: #e5eaf0;
+      --glass: rgba(255, 255, 255, 0.80);
+      --glass-strong: rgba(255, 255, 255, 0.92);
+      --border: rgba(203, 213, 225, 0.85);
+      --ink: #1e293b;
+      --muted: #64748b;
+      --navy: #1e4e79;
+      --cyan: #0284c7;
+      --red: #c84b31;
+      --red-soft: rgba(254, 242, 240, 0.95);
+      --green: #15803d;
+      --green-soft: rgba(240, 253, 244, 0.95);
+      --lcd-bg: #c8d6bf;
+      --lcd-ink: #182216;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      font-family: 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bottom) 100%);
+      color: var(--ink);
+      user-select: none;
+    }
+
+    /* 全屏 3D 舞台 */
+    #viewport3d {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+      cursor: grab;
+      touch-action: none;
+    }
+    #viewport3d:active { cursor: grabbing; }
+
+    /* 纯净演示模式隐藏 UI */
+    body.clean-mode .ui-chrome {
+      opacity: 0 !important;
+      pointer-events: none !important;
+      transform: translateY(-8px);
+    }
+    body.clean-mode .bottom-dock {
+      transform: translate(-50%, 110px) !important;
+    }
+    body.clean-mode .chart-drawer {
+      transform: translateX(350px) !important;
+    }
+    #exitCleanBtn {
+      position: fixed;
+      top: 12px;
+      right: 14px;
+      z-index: 50;
+      padding: 6px 12px;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      background: var(--glass-strong);
+      backdrop-filter: blur(10px);
+      color: var(--navy);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
+      display: none;
+    }
+    body.clean-mode #exitCleanBtn { display: block; }
+
+    /* 1. 顶部超薄磨砂工具栏 (46px) */
+    header.topbar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 46px;
+      background: var(--glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      z-index: 30;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+    }
+    .brand-mark {
+      width: 9px; height: 9px;
+      border-radius: 2px;
+      background: var(--navy);
+      box-shadow: 0 0 0 3px rgba(30, 78, 121, 0.15);
+    }
+    .brand h1 {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+
+    .top-center {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .top-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .t-btn {
+      font-family: 'Noto Sans SC', sans-serif;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid rgba(203, 213, 225, 0.9);
+      background: rgba(255, 255, 255, 0.85);
+      color: #334155;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .t-btn:hover {
+      border-color: var(--navy);
+      color: var(--navy);
+      background: #ffffff;
+    }
+    .t-btn.active {
+      background: var(--navy);
+      border-color: var(--navy);
+      color: #ffffff;
+      font-weight: 700;
+    }
+    .t-btn.slow.active {
+      background: var(--cyan);
+      border-color: var(--cyan);
+      color: #ffffff;
+    }
+    .top-sep {
+      width: 1px;
+      height: 16px;
+      background: #cbd5e1;
+      margin: 0 2px;
+    }
+
+    /* 2. 右上角迷你实时读数胶囊卡 (~212px) */
+    .hud-pill {
+      position: fixed;
+      top: 56px;
+      right: 14px;
+      width: 214px;
+      background: var(--glass-strong);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 11px;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+      z-index: 25;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    .hud-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 5px;
+    }
+    .hud-label {
+      font-size: 10.5px;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--muted);
+      font-weight: 700;
+    }
+    .status-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1.5px 6px;
+      border-radius: 10px;
+    }
+    .status-badge.ok { background: #dcfce7; color: #166534; }
+    .status-badge.warn { background: #fee2e2; color: #991b1b; }
+    .status-badge.stall { background: #fef3c7; color: #92400e; }
+
+    .hud-lcd {
+      background: var(--lcd-bg);
+      color: var(--lcd-ink);
+      border-radius: 6px;
+      padding: 5px 9px;
+      border: inset 1.5px #98a88e;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .hud-lcd .val {
+      font-size: 26px;
+      font-weight: 700;
+      line-height: 1.05;
+    }
+    .hud-lcd .unit {
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .hud-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 6px;
+      font-size: 11px;
+      color: var(--muted);
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .drawer-trigger {
+      font-family: 'Noto Sans SC', sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--navy);
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 5px;
+      padding: 2px 7px;
+      cursor: pointer;
+    }
+    .drawer-trigger:hover { background: #dbeafe; }
+
+    /* 3. 右侧按需滑出的数据拟合抽屉 (320px，默认收起) */
+    aside.chart-drawer {
+      position: fixed;
+      top: 56px;
+      right: 14px;
+      width: 320px;
+      background: var(--glass-strong);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+      z-index: 28;
+      transform: translateX(350px);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      overflow: hidden;
+    }
+    aside.chart-drawer.open {
+      transform: translateX(0);
+    }
+    .drawer-head {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(248, 250, 252, 0.9);
+    }
+    .drawer-head h3 {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--navy);
+    }
+    .drawer-close {
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: var(--muted);
+      border-radius: 5px;
+      padding: 2px 8px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .drawer-close:hover { color: var(--ink); border-color: #94a3b8; }
+
+    .drawer-body {
+      padding: 10px 12px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .formula-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #f1f5f9;
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10.5px;
+      color: var(--navy);
+    }
+    .formula-bar .r2 {
+      color: var(--red);
+      font-weight: 700;
+    }
+    #fitChart {
+      width: 100%;
+      height: 185px;
+      display: block;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 7px;
+    }
+    .drawer-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      text-align: center;
+    }
+    .d-stat {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      padding: 5px 4px;
+    }
+    .d-stat span {
+      display: block;
+      font-size: 10px;
+      color: var(--muted);
+    }
+    .d-stat strong {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      color: var(--ink);
+    }
+    .drawer-note {
+      font-size: 11px;
+      line-height: 1.4;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border-left: 3px solid var(--green);
+      background: var(--green-soft);
+      color: #166534;
+    }
+    .drawer-note.warn {
+      border-left-color: var(--red);
+      background: var(--red-soft);
+      color: #991b1b;
+    }
+
+    /* 4. 底部居中紧凑悬浮控制坞 (高度 <= 84px，绝不遮挡画面中央) */
+    .bottom-dock {
+      position: fixed;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: calc(100vw - 24px);
+      background: var(--glass);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 8px 14px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.11);
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      transition: transform 0.25s ease, opacity 0.25s ease;
+    }
+
+    .dock-sep {
+      width: 1px;
+      height: 44px;
+      background: rgba(148, 163, 184, 0.35);
+      flex-shrink: 0;
+    }
+
+    /* 左区：3 个实验模式切换 */
+    .mode-tabs {
+      display: flex;
+      gap: 4px;
+      background: rgba(226, 232, 240, 0.8);
+      padding: 3px;
+      border-radius: 8px;
+      flex-shrink: 0;
+    }
+    .mode-tab {
+      font-family: 'Noto Sans SC', sans-serif;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 7px 10px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: #475569;
+      cursor: pointer;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+    .mode-tab.active {
+      background: #ffffff;
+      color: var(--navy);
+      font-weight: 700;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12);
+    }
+
+    /* 中区：核心变量控件 */
+    .var-zone {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 245px;
+      justify-content: center;
+    }
+    .var-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+    }
+    .yaw-slider-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      width: 255px;
+    }
+    .yaw-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .yaw-top strong {
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--red);
+      font-size: 13px;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--navy);
+      cursor: pointer;
+      height: 5px;
+    }
+    .quick-row {
+      display: flex;
+      gap: 4px;
+    }
+    .q-btn {
+      flex: 1;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      padding: 2.5px 4px;
+      border: 1px solid #cbd5e1;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.9);
+      color: #334155;
+      cursor: pointer;
+    }
+    .q-btn:hover { border-color: var(--navy); color: var(--navy); }
+    .q-btn.active {
+      background: var(--navy);
+      border-color: var(--navy);
+      color: #ffffff;
+      font-weight: 700;
+    }
+
+    .big-seg {
+      display: flex;
+      gap: 6px;
+      width: 100%;
+      justify-content: center;
+    }
+    .big-btn {
+      font-family: 'JetBrains Mono', 'Noto Sans SC', sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1.5px solid #cbd5e1;
+      background: rgba(255, 255, 255, 0.92);
+      color: #334155;
+      cursor: pointer;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+    .big-btn:hover {
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+    .big-btn.active {
+      background: var(--navy);
+      border-color: var(--navy);
+      color: #ffffff;
+      box-shadow: 0 3px 10px rgba(30, 78, 121, 0.25);
+    }
+
+    /* 右区：4 个极简胶囊精度开关 + 误差对比快捷按钮 */
+    .prec-zone {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+    .pill-chk {
+      font-family: 'Noto Sans SC', sans-serif;
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 6px 9px;
+      border-radius: 16px;
+      border: 1px solid #bfdbfe;
+      background: rgba(239, 246, 255, 0.95);
+      color: var(--navy);
+      cursor: pointer;
+      transition: all 0.15s;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .pill-chk .dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+    }
+    .pill-chk.off {
+      border-color: #fca5a5;
+      background: var(--red-soft);
+      color: var(--red);
+    }
+    .pill-chk.off .dot {
+      background: var(--red);
+    }
+
+    .compare-btn {
+      font-family: 'Noto Sans SC', sans-serif;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: var(--ink);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s;
+    }
+    .compare-btn:hover { border-color: var(--red); color: var(--red); }
+    .compare-btn.active {
+      background: var(--red);
+      border-color: var(--red);
+      color: #ffffff;
+    }
+
+    /* 左下角极简操作手势提示 */
+    .gesture-hint {
+      position: fixed;
+      bottom: 14px;
+      left: 14px;
+      font-size: 11px;
+      color: #64748b;
+      background: rgba(255, 255, 255, 0.72);
+      backdrop-filter: blur(8px);
+      padding: 4px 10px;
+      border-radius: 14px;
+      border: 1px solid rgba(203, 213, 225, 0.7);
+      z-index: 15;
+      pointer-events: none;
+    }
+    @media (max-width: 1220px) {
+      .gesture-hint { display: none; }
+      .bottom-dock { gap: 8px; padding: 7px 10px; }
+      .mode-tab { padding: 6px 7px; font-size: 11px; }
+      .pill-chk { padding: 5px 7px; font-size: 11px; }
+    }
+
+    /* 加载遮罩与异常兜底提示 */
+    #loadingOverlay, #loadErrorOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bottom) 100%);
+      color: var(--ink);
+      transition: opacity 0.35s ease, visibility 0.35s ease;
+    }
+    #loadingOverlay.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    #loadErrorOverlay {
+      display: none;
+      padding: 24px;
+      text-align: center;
+    }
+    #loadErrorOverlay.show {
+      display: flex;
+    }
+    .loader-spinner {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 3px solid rgba(30, 78, 121, 0.16);
+      border-top-color: var(--navy);
+      animation: spinLoader 0.85s linear infinite;
+    }
+    @keyframes spinLoader { to { transform: rotate(360deg); } }
+    .loader-text {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--navy);
+    }
+    .loader-sub {
+      font-size: 12px;
+      color: var(--muted);
+      max-width: 320px;
+      line-height: 1.5;
+    }
+    .error-btn {
+      margin-top: 6px;
+      padding: 8px 18px;
+      border-radius: 8px;
+      border: 1px solid var(--navy);
+      background: var(--navy);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* 微信/QQ 内置浏览器轻提示 */
+    #inAppTip {
+      display: none;
+      position: fixed;
+      top: 54px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 90;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: rgba(30, 41, 59, 0.9);
+      color: #f8fafc;
+      font-size: 12px;
+      line-height: 1.3;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.22);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      max-width: calc(100vw - 24px);
+    }
+    #inAppTip.show { display: flex; }
+    #inAppTipClose {
+      background: rgba(255, 255, 255, 0.16);
+      border: none;
+      color: #fff;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      font-size: 12px;
+      line-height: 20px;
+      text-align: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    @media (max-width: 768px) {
+      header.topbar { padding: 0 8px; gap: 6px; overflow-x: auto; }
+      .brand h1 { font-size: 12px; }
+      .top-center { gap: 3px; }
+      .t-btn { padding: 4px 7px; font-size: 11px; }
+      .hud-pill { top: 54px; right: 10px; transform: scale(0.88); transform-origin: top right; }
+      .bottom-dock { width: calc(100vw - 16px); flex-wrap: wrap; justify-content: center; bottom: 8px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 轻量级加载提示 -->
+  <div id="loadingOverlay">
+    <div class="loader-spinner"></div>
+    <div class="loader-text">正在初始化 3D 仿真实验台…</div>
+    <div class="loader-sub">首次加载 3D 引擎与光学环境，请稍候</div>
+  </div>
+
+  <!-- 异常兜底提示 -->
+  <div id="loadErrorOverlay">
+    <div class="loader-text" style="color: var(--red); font-size: 16px;">3D 仿真环境启动失败</div>
+    <div class="loader-sub" id="loadErrorMsg">您的浏览器可能未开启 WebGL 或网络资源加载受限，请尝试刷新页面或使用 Chrome / Safari / Edge 浏览器打开。</div>
+    <button class="error-btn" onclick="location.reload()">刷新重试</button>
+  </div>
+
+  <!-- 微信/QQ 内置浏览器轻提示 -->
+  <div id="inAppTip" role="status">
+    <span>如 3D 画面卡顿，请点右上角选择在浏览器中打开</span>
+    <button id="inAppTipClose" aria-label="关闭提示">✕</button>
+  </div>
+
+  <!-- 全屏 3D 视口 -->
+  <div id="viewport3d"></div>
+
+  <!-- 退出纯净演示按钮 -->
+  <button id="exitCleanBtn">退出纯净演示</button>
+
+  <!-- 1. 顶部超薄透明磨砂工具栏 (46px) -->
+  <header class="topbar ui-chrome">
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <h1>微型风轮气动特性探究 · 3D 实验仿真台</h1>
+    </div>
+
+    <div class="top-center" id="camBar">
+      <button class="t-btn active" data-view="overview">全景</button>
+      <button class="t-btn" data-view="protractor">偏航量角器</button>
+      <button class="t-btn" data-view="ruler">1cm测距</button>
+      <button class="t-btn" data-view="rotor">风轮特写</button>
+      <button class="t-btn" data-view="top">俯视正交</button>
+      <div class="top-sep"></div>
+      <button class="t-btn slow" id="btnSlow" title="降低视觉转速，便于清晰数清叶片数量">慢放观察</button>
+    </div>
+
+    <div class="top-right">
+      <button class="t-btn" id="btnDrawerTop">拟合图表</button>
+      <button class="t-btn" id="btnClean">纯净演示</button>
+    </div>
+  </header>
+
+  <!-- 2. 右上角迷你实时读数胶囊卡 -->
+  <div class="hud-pill ui-chrome" id="hudPill">
+    <div class="hud-top">
+      <span class="hud-label">DC mV · 开路电压</span>
+      <span class="status-badge ok" id="hudBadge">稳定运行</span>
+    </div>
+    <div class="hud-lcd">
+      <span class="val" id="hudVal">72.5</span>
+      <span class="unit">mV</span>
+    </div>
+    <div class="hud-foot">
+      <span id="hudNoise">±1.5 mV</span>
+      <button class="drawer-trigger" id="btnDrawerPill">展开曲线 ▸</button>
+    </div>
+  </div>
+
+  <!-- 3. 右侧按需滑出的数据拟合抽屉 (320px) -->
+  <aside class="chart-drawer" id="chartDrawer">
+    <div class="drawer-head">
+      <h3 id="drawerTitle">偏航角拟合：U vs cos²θ</h3>
+      <button class="drawer-close" id="btnDrawerClose">收起 ✕</button>
+    </div>
+    <div class="drawer-body">
+      <div class="formula-bar">
+        <span id="drawerFormula">U = 94.4424 cos²θ − 21.6444</span>
+        <span class="r2" id="drawerR2">R² = 0.9961</span>
+      </div>
+      <canvas id="fitChart" width="580" height="360"></canvas>
+      <div class="drawer-stats">
+        <div class="d-stat">
+          <span>理论预测</span>
+          <strong id="stIdeal">72.8 mV</strong>
+        </div>
+        <div class="d-stat">
+          <span>当前中点</span>
+          <strong id="stMid">72.5 mV</strong>
+        </div>
+        <div class="d-stat">
+          <span>波动区间</span>
+          <strong id="stRange">71–74</strong>
+        </div>
+      </div>
+      <div class="drawer-note" id="drawerNote">
+        四项精度控制全开：实测点紧贴拟合曲线。
+      </div>
+    </div>
+  </aside>
+
+  <!-- 4. 底部居中紧凑悬浮控制坞 -->
+  <div class="bottom-dock ui-chrome">
+    <!-- 左：3 个实验模式 -->
+    <div class="mode-tabs" id="modeTabs">
+      <button class="mode-tab active" data-mode="yaw">① 偏航角</button>
+      <button class="mode-tab" data-mode="diameter">② 叶片直径</button>
+      <button class="mode-tab" data-mode="blades">③ 叶片数量</button>
+    </div>
+
+    <div class="dock-sep"></div>
+
+    <!-- 中：核心变量控件 -->
+    <div class="var-zone">
+      <!-- 模式1：偏航角 -->
+      <div class="var-group" id="ctrlYaw">
+        <div class="yaw-slider-wrap">
+          <div class="yaw-top">
+            <span>偏航角 θ（175mm · 3叶）</span>
+            <strong id="lblYaw">0°</strong>
+          </div>
+          <input type="range" id="sliderYaw" min="0" max="60" step="1" value="0">
+          <div class="quick-row" id="yawBtns">
+            <button class="q-btn active" data-v="0">0°</button>
+            <button class="q-btn" data-v="15">15°</button>
+            <button class="q-btn" data-v="30">30°</button>
+            <button class="q-btn" data-v="45">45°</button>
+            <button class="q-btn" data-v="60">60°</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 模式2：叶片直径 -->
+      <div class="var-group" id="ctrlDia" style="display:none;">
+        <div class="big-seg" id="diaBtns">
+          <button class="big-btn" data-v="127">127 mm</button>
+          <button class="big-btn" data-v="150">150 mm</button>
+          <button class="big-btn active" data-v="175">175 mm</button>
+        </div>
+      </div>
+
+      <!-- 模式3：叶片数量 -->
+      <div class="var-group" id="ctrlBlades" style="display:none;">
+        <div class="big-seg" id="bladeBtns">
+          <button class="big-btn" data-v="2">2 片</button>
+          <button class="big-btn active" data-v="3">3 片</button>
+          <button class="big-btn" data-v="4">4 片</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="dock-sep"></div>
+
+    <!-- 右：4 个胶囊精度开关 + 误差对比 -->
+    <div class="prec-zone">
+      <button class="pill-chk" id="pHub" title="关闭后模拟连接套孔径偏大导致的打滑失步与偏摆">
+        <span class="dot"></span>连接套防滑
+      </button>
+      <button class="pill-chk" id="pRuler" title="关闭后钢尺退至0cm顶靠外框并倾斜，产生距离误差">
+        <span class="dot"></span>1cm测距
+      </button>
+      <button class="pill-chk" id="pFlow" title="关闭后流道旁出现杂物障碍，引发紊乱湍流与读数抖动">
+        <span class="dot"></span>净空抑湍流
+      </button>
+      <button class="pill-chk" id="pAlign" title="关闭后风扇底座偏离量角器标线，引入+4.5°系统偏置">
+        <span class="dot"></span>量角器共线
+      </button>
+      <button class="compare-btn" id="btnCompare" title="一键关闭/开启全部精度控制，直观对比误差">误差对比</button>
+    </div>
+  </div>
+
+  <!-- 左下角手势提示 -->
+  <div class="gesture-hint ui-chrome">左键环绕 · 滚轮缩放 · 右键平移</div>
+
+  <script>
+    /* =========================================================================
+       1. 全局实验状态与真实物理模型
+       ========================================================================= */
+    const state = {
+      mode: 'yaw',       // 'yaw' | 'diameter' | 'blades'
+      yaw: 0,            // 0..60 deg
+      diameter: 175,     // 127 | 150 | 175 mm
+      blades: 3,         // 2 | 3 | 4
+      hubTight: true,
+      ruler1cm: true,
+      cleanFlow: true,
+      aligned: true,
+      slowMo: false,
+      drawerOpen: false,
+
+      // 动画过渡与弹性脉冲
+      animScale: 1.0,
+      animVel: 0,
+      slowPulseUntil: 0,
+      rotorAngle: 0,
+      fanBladeAngle: 0,
+      liveVoltage: 72.5
+    };
+
+    const PITCH_MAP = { 127: 112, 150: 132, 175: 154 };
+    const REAL_DATA = {
+      yaw: [
+        { deg: 0, u: 72.5 },
+        { deg: 15, u: 65.5 },
+        { deg: 30, u: 49.5 },
+        { deg: 45, u: 28.5 },
+        { deg: 60, u: 0.0 }
+      ],
+      diameter: [
+        { d: 127, u: 104.0 },
+        { d: 150, u: 94.0 },
+        { d: 175, u: 81.0 }
+      ],
+      blades: [
+        { n: 2, u: 104, min: 102, max: 106 },
+        { n: 3, u: 104, min: 102, max: 106 },
+        { n: 4, u: 110, min: 107, max: 113 }
+      ]
+    };
+
+    function modelYaw(thetaDeg) {
+      if (thetaDeg >= 59.5) return 0;
+      const c2 = Math.cos(thetaDeg * Math.PI / 180) ** 2;
+      return Math.max(0, 94.4424 * c2 - 21.6444);
+    }
+
+    function modelDiameter(D) {
+      return Math.max(0, 14982.05 / D - 3.5443e9 / Math.pow(D, 4));
+    }
+
+    function modelBlades(N) {
+      return N === 4 ? 110.0 : 104.0;
+    }
+
+    function computePhysics() {
+      const biasDeg = state.aligned ? 0 : 4.5;
+      const effYaw = Math.max(0, Math.min(72, state.yaw + biasDeg));
+
+      let idealU = 0;
+      let baseU = 0;
+      if (state.mode === 'yaw') {
+        idealU = modelYaw(state.yaw);
+        baseU = modelYaw(effYaw);
+      } else if (state.mode === 'diameter') {
+        idealU = modelDiameter(state.diameter);
+        baseU = idealU * (state.aligned ? 1 : Math.cos(biasDeg * Math.PI / 180) ** 2);
+      } else {
+        idealU = modelBlades(state.blades);
+        baseU = idealU * (state.aligned ? 1 : Math.cos(biasDeg * Math.PI / 180) ** 2);
+      }
+
+      let midU = baseU;
+      let noiseHalf = state.mode === 'blades' ? (state.blades === 4 ? 3.0 : 2.0) : 1.5;
+
+      if (!state.hubTight) { midU *= 0.76; noiseHalf += 7.5; }
+      if (!state.ruler1cm) { midU *= 0.91; noiseHalf += 1.8; }
+      if (!state.cleanFlow) { midU *= 0.94; noiseHalf += 5.2; }
+
+      const stalled = midU < 2.0;
+      if (stalled) {
+        midU = 0;
+        noiseHalf = state.cleanFlow ? 0.2 : 0.6;
+      }
+
+      return {
+        idealU,
+        midU,
+        minU: Math.max(0, midU - noiseHalf),
+        maxU: midU + noiseHalf,
+        noiseHalf,
+        stalled,
+        effYaw,
+        biasDeg
+      };
+    }
+
+    /* =========================================================================
+       2. 程序化高清 Canvas 纹理（零外部图片依赖）
+       ========================================================================= */
+    function createOakTexture(base, grain, planks) {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = base;
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 180; i++) {
+        const y = Math.random() * 512;
+        ctx.strokeStyle = grain;
+        ctx.globalAlpha = 0.06 + Math.random() * 0.09;
+        ctx.lineWidth = 1 + Math.random() * 2.2;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.bezierCurveTo(170, y + (Math.random() - 0.5) * 16, 340, y + (Math.random() - 0.5) * 16, 512, y);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      if (planks) {
+        ctx.strokeStyle = 'rgba(115, 92, 65, 0.18)';
+        ctx.lineWidth = 2;
+        for (let y = 0; y < 512; y += 64) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke();
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function createProtractorTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 0, 512, 512);
+      const cx = 256, cy = 256;
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(10, 10, 492, 492);
+      [216, 182, 134].forEach((r, i) => {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.strokeStyle = i === 0 ? '#1e293b' : '#94a3b8';
+        ctx.lineWidth = i === 0 ? 2.5 : 1;
+        ctx.stroke();
+      });
+      for (let d = 0; d < 360; d += 5) {
+        const rad = d * Math.PI / 180;
+        const maj = d % 15 === 0;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(rad) * (maj ? 36 : 198), cy + Math.sin(rad) * (maj ? 36 : 198));
+        ctx.lineTo(cx + Math.cos(rad) * 216, cy + Math.sin(rad) * 216);
+        ctx.strokeStyle = maj ? '#334155' : '#94a3b8';
+        ctx.lineWidth = maj ? 2 : 1;
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+      ctx.fillStyle = '#1e4e79';
+      ctx.fill();
+      return new THREE.CanvasTexture(c);
+    }
+
+    function createRulerTexture() {
+      const c = document.createElement('canvas');
+      c.width = 1024; c.height = 128;
+      const ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0, 0, 0, 128);
+      g.addColorStop(0, '#dde3ea');
+      g.addColorStop(0.5, '#f8fafc');
+      g.addColorStop(1, '#cbd5e1');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 1024, 128);
+
+      const startX = 24, pxPerCm = 32;
+      for (let mm = 0; mm <= 300; mm++) {
+        const x = startX + (mm / 10) * pxPerCm;
+        const isCm = mm % 10 === 0;
+        const isHalf = mm % 5 === 0;
+        const h = isCm ? 46 : (isHalf ? 30 : 18);
+        ctx.strokeStyle = (mm === 10) ? '#0284c7' : '#1e293b';
+        ctx.lineWidth = (mm === 10) ? 4.5 : (isCm ? 2.5 : 1);
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+
+        if (isCm) {
+          const cm = mm / 10;
+          const isTen = cm === 10 || cm === 20 || cm === 30;
+          ctx.fillStyle = cm === 1 ? '#0284c7' : (isTen ? '#c84b31' : '#0f172a');
+          ctx.font = (cm === 1 || isTen) ? 'bold 26px JetBrains Mono' : 'bold 20px JetBrains Mono';
+          ctx.fillText(String(cm), x - (cm >= 10 ? 13 : 6), 80);
+        }
+      }
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(startX + pxPerCm - 12, 4, 24, 88);
+      ctx.fillStyle = '#0284c7';
+      ctx.font = 'bold 18px Noto Sans SC';
+      ctx.fillText('1 cm 基准锁定', startX + pxPerCm + 18, 114);
+      return new THREE.CanvasTexture(c);
+    }
+
+    function createTextPlaneTexture(text, colorHex, fontSize = 36) {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 64;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, 128, 64);
+      ctx.fillStyle = colorHex;
+      ctx.font = `bold ${fontSize}px JetBrains Mono`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 64, 34);
+      return new THREE.CanvasTexture(c);
+    }
+
+    // 3D 万用表动态 LCD
+    const lcdCanvas = document.createElement('canvas');
+    lcdCanvas.width = 256; lcdCanvas.height = 128;
+    const lcdCtx = lcdCanvas.getContext('2d');
+    const lcdTex = new THREE.CanvasTexture(lcdCanvas);
+    function update3DLCD(v) {
+      lcdCtx.fillStyle = '#c8d6bf';
+      lcdCtx.fillRect(0, 0, 256, 128);
+      lcdCtx.strokeStyle = '#8d9d84';
+      lcdCtx.lineWidth = 6;
+      lcdCtx.strokeRect(3, 3, 250, 122);
+      lcdCtx.fillStyle = '#182216';
+      lcdCtx.font = 'bold 64px JetBrains Mono';
+      lcdCtx.textAlign = 'right';
+      lcdCtx.fillText(v.toFixed(1), 202, 86);
+      lcdCtx.font = 'bold 26px JetBrains Mono';
+      lcdCtx.fillText('mV', 244, 86);
+      lcdCtx.font = 'bold 18px JetBrains Mono';
+      lcdCtx.textAlign = 'left';
+      lcdCtx.fillText('DC', 16, 30);
+      lcdTex.needsUpdate = true;
+    }
+
+    // 3D 全息风轮尺寸游标标注贴图
+    const caliperCanvas = document.createElement('canvas');
+    caliperCanvas.width = 512; caliperCanvas.height = 112;
+    const calCtx = caliperCanvas.getContext('2d');
+    const caliperTex = new THREE.CanvasTexture(caliperCanvas);
+    function updateCaliperSprite() {
+      const pitch = PITCH_MAP[state.diameter] || Math.round(state.diameter * 0.88);
+      calCtx.clearRect(0, 0, 512, 112);
+
+      // 圆角半透明深色高对比标签
+      calCtx.fillStyle = 'rgba(15, 23, 42, 0.84)';
+      calCtx.strokeStyle = '#38bdf8';
+      calCtx.lineWidth = 4;
+      const r = 18;
+      calCtx.beginPath();
+      calCtx.moveTo(r + 8, 8);
+      calCtx.lineTo(504 - r, 8);
+      calCtx.quadraticCurveTo(504, 8, 504, 8 + r);
+      calCtx.lineTo(504, 104 - r);
+      calCtx.quadraticCurveTo(504, 104, 504 - r, 104);
+      calCtx.lineTo(r + 8, 104);
+      calCtx.quadraticCurveTo(8, 104, 8, 104 - r);
+      calCtx.lineTo(8, 8 + r);
+      calCtx.quadraticCurveTo(8, 8, r + 8, 8);
+      calCtx.closePath();
+      calCtx.fill();
+      calCtx.stroke();
+
+      calCtx.fillStyle = '#38bdf8';
+      calCtx.font = 'bold 34px JetBrains Mono, Noto Sans SC';
+      calCtx.textAlign = 'center';
+      calCtx.fillText(`Ø ${state.diameter} mm  ·  螺距 ${pitch} mm`, 256, 52);
+
+      calCtx.fillStyle = '#f8fafc';
+      calCtx.font = 'bold 26px JetBrains Mono, Noto Sans SC';
+      calCtx.fillText(`N = ${state.blades} 片   |   θ = ${state.yaw}°`, 256, 88);
+
+      caliperTex.needsUpdate = true;
+    }
+
+    /* =========================================================================
+       3. Three.js 场景、工作室 PMREM 光影与平滑轨道相机
+       ========================================================================= */
+    function showLoadError(msg) {
+      const lo = document.getElementById('loadingOverlay');
+      const eo = document.getElementById('loadErrorOverlay');
+      const em = document.getElementById('loadErrorMsg');
+      if (lo) lo.classList.add('hidden');
+      if (em && msg) em.textContent = msg;
+      if (eo) eo.classList.add('show');
+    }
+
+    (function initInAppBanner() {
+      const ua = navigator.userAgent || '';
+      if (/MicroMessenger|QQ\//i.test(ua)) {
+        const tip = document.getElementById('inAppTip');
+        const closeBtn = document.getElementById('inAppTipClose');
+        if (tip) tip.classList.add('show');
+        if (closeBtn) closeBtn.addEventListener('click', () => tip.classList.remove('show'));
+      }
+    })();
+
+    if (typeof THREE === 'undefined') {
+      showLoadError('Three.js 3D 引擎未能加载，请检查网络或刷新重试。');
+      throw new Error('THREE is not defined');
+    }
+
+    const container = document.getElementById('viewport3d');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xedf1f6);
+    scene.fog = new THREE.Fog(0xedf1f6, 22, 46);
+
+    const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100);
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    } catch (err) {
+      showLoadError('当前浏览器或设备不支持 WebGL 3D 渲染，请尝试使用系统自带浏览器打开。');
+      throw err;
+    }
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.06;
+    container.appendChild(renderer.domElement);
+
+    // 程序化工作室 PMREM 环境反射贴图
+    (function setupStudioEnv() {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const envScene = new THREE.Scene();
+      envScene.background = new THREE.Color(0xeef2f6);
+      const panelGeo = new THREE.PlaneGeometry(10, 10);
+      const brightMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+      const topPanel = new THREE.Mesh(panelGeo, brightMat);
+      topPanel.position.set(0, 8, 0);
+      topPanel.rotation.x = Math.PI / 2;
+      envScene.add(topPanel);
+      const sidePanel = new THREE.Mesh(panelGeo, new THREE.MeshBasicMaterial({ color: 0xdbeafe, side: THREE.DoubleSide }));
+      sidePanel.position.set(8, 3, 4);
+      sidePanel.lookAt(0, 0, 0);
+      envScene.add(sidePanel);
+      scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+      pmrem.dispose();
+    })();
+
+    // 三点布光
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xd8dee6, 0.85));
+
+    const sunLight = new THREE.DirectionalLight(0xffffff, 0.95);
+    sunLight.position.set(6.5, 13, 8.5);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 1;
+    sunLight.shadow.camera.far = 32;
+    sunLight.shadow.camera.left = -8;
+    sunLight.shadow.camera.right = 8;
+    sunLight.shadow.camera.top = 8;
+    sunLight.shadow.camera.bottom = -8;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+
+    const rimLight = new THREE.DirectionalLight(0xdbeafe, 0.4);
+    rimLight.position.set(-7, 6, -6);
+    scene.add(rimLight);
+
+    // 自包含平滑轨道相机
+    const camCtrl = {
+      target: new THREE.Vector3(0.0, 2.25, 0.0),
+      goalTarget: new THREE.Vector3(0.0, 2.25, 0.0),
+      sph: { theta: 0.58, phi: 1.12, radius: 9.6 },
+      goalSph: { theta: 0.58, phi: 1.12, radius: 9.6 },
+      dragging: false,
+      mode: 'rotate',
+      px: 0, py: 0
+    };
+
+    const CAM_PRESETS = {
+      overview:   { target: [0.0, 2.25, 0.0],   theta: 0.58, phi: 1.12, radius: 9.6 },
+      protractor: { target: [-2.2, 0.3, 0.0],   theta: 0.78, phi: 0.72, radius: 5.4 },
+      ruler:      { target: [-0.35, 3.35, 0.2], theta: 0.42, phi: 0.86, radius: 3.9 },
+      rotor:      { target: [1.15, 3.45, 0.0],  theta: -0.78, phi: 1.32, radius: 2.85 },
+      top:        { target: [-0.2, 1.5, 0.0],   theta: 0.01, phi: 0.14, radius: 10.6 }
+    };
+
+    function setCameraView(name, highlightBtn = true) {
+      const p = CAM_PRESETS[name] || CAM_PRESETS.overview;
+      camCtrl.goalTarget.set(p.target[0], p.target[1], p.target[2]);
+      camCtrl.goalSph.theta = p.theta;
+      camCtrl.goalSph.phi = p.phi;
+      camCtrl.goalSph.radius = p.radius;
+      if (highlightBtn) {
+        document.querySelectorAll('#camBar .t-btn[data-view]').forEach(b => {
+          b.classList.toggle('active', b.dataset.view === name);
+        });
+      }
+    }
+
+    const dom = renderer.domElement;
+    dom.addEventListener('contextmenu', e => e.preventDefault());
+    dom.addEventListener('mousedown', e => {
+      camCtrl.dragging = true;
+      camCtrl.mode = (e.button === 2 || e.shiftKey) ? 'pan' : 'rotate';
+      camCtrl.px = e.clientX;
+      camCtrl.py = e.clientY;
+    });
+    window.addEventListener('mouseup', () => { camCtrl.dragging = false; });
+    window.addEventListener('mousemove', e => {
+      if (!camCtrl.dragging) return;
+      const dx = e.clientX - camCtrl.px;
+      const dy = e.clientY - camCtrl.py;
+      camCtrl.px = e.clientX;
+      camCtrl.py = e.clientY;
+      if (camCtrl.mode === 'rotate') {
+        camCtrl.goalSph.theta -= dx * 0.007;
+        camCtrl.goalSph.phi = Math.max(0.12, Math.min(Math.PI / 2 - 0.04, camCtrl.goalSph.phi - dy * 0.007));
+      } else {
+        const s = camCtrl.sph.radius * 0.0014;
+        const right = new THREE.Vector3();
+        camera.getWorldDirection(right);
+        right.cross(new THREE.Vector3(0, 1, 0)).normalize();
+        camCtrl.goalTarget.addScaledVector(right, -dx * s);
+        camCtrl.goalTarget.y = Math.max(0.1, Math.min(6, camCtrl.goalTarget.y + dy * s));
+      }
+    });
+    dom.addEventListener('wheel', e => {
+      e.preventDefault();
+      camCtrl.goalSph.radius = Math.max(1.8, Math.min(17, camCtrl.goalSph.radius + e.deltaY * 0.005));
+    }, { passive: false });
+
+    let pinchDist = 0;
+    function getTouchDist(t1, t2) {
+      const dx = t1.clientX - t2.clientX;
+      const dy = t1.clientY - t2.clientY;
+      return Math.hypot(dx, dy);
+    }
+
+    dom.addEventListener('touchstart', e => {
+      if (e.touches.length === 1) {
+        camCtrl.dragging = true; camCtrl.mode = 'rotate';
+        camCtrl.px = e.touches[0].clientX; camCtrl.py = e.touches[0].clientY;
+      } else if (e.touches.length === 2) {
+        camCtrl.dragging = false;
+        pinchDist = getTouchDist(e.touches[0], e.touches[1]);
+      }
+    }, { passive: true });
+    dom.addEventListener('touchend', e => {
+      if (e.touches.length === 0) {
+        camCtrl.dragging = false;
+        pinchDist = 0;
+      } else if (e.touches.length === 1) {
+        pinchDist = 0;
+        camCtrl.dragging = true;
+        camCtrl.px = e.touches[0].clientX; camCtrl.py = e.touches[0].clientY;
+      }
+    });
+    dom.addEventListener('touchmove', e => {
+      e.preventDefault();
+      if (e.touches.length === 1 && camCtrl.dragging) {
+        const dx = e.touches[0].clientX - camCtrl.px;
+        const dy = e.touches[0].clientY - camCtrl.py;
+        camCtrl.px = e.touches[0].clientX; camCtrl.py = e.touches[0].clientY;
+        camCtrl.goalSph.theta -= dx * 0.008;
+        camCtrl.goalSph.phi = Math.max(0.15, Math.min(Math.PI / 2 - 0.05, camCtrl.goalSph.phi - dy * 0.008));
+      } else if (e.touches.length === 2) {
+        const d = getTouchDist(e.touches[0], e.touches[1]);
+        if (pinchDist > 0) {
+          const delta = pinchDist - d;
+          camCtrl.goalSph.radius = Math.max(1.8, Math.min(17, camCtrl.goalSph.radius + delta * 0.025));
+        }
+        pinchDist = d;
+      }
+    }, { passive: false });
+
+    /* =========================================================================
+       4. 高精细 3D 实验室装置建模
+       ========================================================================= */
+    const FAN_X = -2.4;
+    const DESK_Y = 3.25;
+    const MOTOR_X = 1.62;
+    const MOTOR_Y = 3.45;
+    const ROTOR_X = MOTOR_X - 0.36;
+
+    // 4.1 浅橡木纹地板
+    const floorTex = createOakTexture('#e2d5c3', '#bca384', true);
+    floorTex.repeat.set(5, 5);
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(36, 36),
+      new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.8 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    // 4.2 地面量角器 + 7 条白色美纹纸放射标线 + 偏差角红色弧线
+    const protractorGroup = new THREE.Group();
+    protractorGroup.position.set(FAN_X, 0.006, 0);
+    scene.add(protractorGroup);
+
+    const protractorPaper = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.78, 1.78),
+      new THREE.MeshStandardMaterial({ map: createProtractorTexture(), roughness: 0.88 })
+    );
+    protractorPaper.rotation.x = -Math.PI / 2;
+    protractorPaper.receiveShadow = true;
+    protractorGroup.add(protractorPaper);
+
+    const rayAngles = [0, 15, 30, 45, 60, 75, 90];
+    const tapeMats = {};
+    rayAngles.forEach(deg => {
+      const g = new THREE.Group();
+      g.rotation.y = deg * Math.PI / 180;
+      const tMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
+      const tape = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.012, 0.085), tMat);
+      tape.position.set(1.52, 0.006, 0);
+      tape.receiveShadow = true;
+      g.add(tape);
+      tapeMats[deg] = tMat;
+
+      const lbl = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.42, 0.21),
+        new THREE.MeshBasicMaterial({ map: createTextPlaneTexture(deg + '°', '#334155', 34), transparent: true })
+      );
+      lbl.rotation.x = -Math.PI / 2;
+      lbl.position.set(2.22, 0.014, 0);
+      g.add(lbl);
+      protractorGroup.add(g);
+    });
+
+    // 关闭量角器共线时显示的红色偏差角弧线
+    const biasArc = new THREE.Mesh(
+      new THREE.RingGeometry(1.05, 1.18, 24, 1, 0, 4.5 * Math.PI / 180),
+      new THREE.MeshBasicMaterial({ color: 0xc84b31, side: THREE.DoubleSide })
+    );
+    biasArc.rotation.x = -Math.PI / 2;
+    biasArc.position.y = 0.018;
+    biasArc.visible = false;
+    protractorGroup.add(biasArc);
+
+    // 4.3 扬子风格工业落地大风扇
+    const fanGroup = new THREE.Group();
+    fanGroup.position.set(FAN_X, 0, 0);
+    scene.add(fanGroup);
+
+    const matBlackMetal = new THREE.MeshStandardMaterial({ color: 0x1e242b, roughness: 0.38, metalness: 0.45 });
+    const matDarkPlastic = new THREE.MeshStandardMaterial({ color: 0x161a1f, roughness: 0.62 });
+
+    const fanBase = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.93, 0.14, 40), matDarkPlastic);
+    fanBase.position.y = 0.07;
+    fanBase.castShadow = true; fanBase.receiveShadow = true;
+    fanGroup.add(fanBase);
+
+    for (let i = 0; i < 6; i++) {
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.03, 0.06), matBlackMetal);
+      rib.position.set(Math.cos(i * Math.PI / 3) * 0.4, 0.15, Math.sin(i * Math.PI / 3) * 0.4);
+      rib.rotation.y = -i * Math.PI / 3;
+      fanGroup.add(rib);
+    }
+
+    const baseTapeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
+    const baseTape = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.016, 0.09), baseTapeMat);
+    baseTape.position.set(0.50, 0.148, 0);
+    fanGroup.add(baseTape);
+
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.072, 3.36, 20), matBlackMetal);
+    pole.position.y = 1.75; pole.castShadow = true;
+    fanGroup.add(pole);
+
+    const fanHead = new THREE.Group();
+    fanHead.position.set(0, MOTOR_Y, 0);
+    fanGroup.add(fanHead);
+
+    const fanMotor = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.27, 0.68, 24), matBlackMetal);
+    fanMotor.rotation.z = Math.PI / 2;
+    fanMotor.position.x = -0.35; fanMotor.castShadow = true;
+    fanHead.add(fanMotor);
+
+    // 电机散热格栅环
+    for (let k = 0; k < 3; k++) {
+      const vent = new THREE.Mesh(new THREE.TorusGeometry(0.285 - k * 0.01, 0.008, 6, 24), matDarkPlastic);
+      vent.rotation.y = Math.PI / 2;
+      vent.position.x = -0.52 - k * 0.05;
+      fanHead.add(vent);
+    }
+
+    const fanBladesGroup = new THREE.Group();
+    fanBladesGroup.position.x = 0.14;
+    fanHead.add(fanBladesGroup);
+
+    const fanHub = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.14, 20), matDarkPlastic);
+    fanHub.rotation.z = Math.PI / 2;
+    fanBladesGroup.add(fanHub);
+
+    for (let i = 0; i < 3; i++) {
+      const w = new THREE.Group();
+      w.rotation.x = (i * Math.PI * 2) / 3;
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.94, 0.34), matDarkPlastic);
+      b.position.y = 0.56; b.rotation.y = 0.32;
+      w.add(b);
+      fanBladesGroup.add(w);
+    }
+
+    // 双层精细金属网罩
+    const cageGroup = new THREE.Group();
+    cageGroup.position.x = 0.34;
+    fanHead.add(cageGroup);
+    const wireMat = new THREE.MeshStandardMaterial({ color: 0x222830, roughness: 0.35, metalness: 0.55 });
+    [0.24, 0.44, 0.64, 0.84, 1.04, 1.22].forEach((r, idx) => {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, idx === 5 ? 0.022 : 0.011, 8, 44), wireMat);
+      ring.rotation.y = Math.PI / 2;
+      ring.position.x = idx === 5 ? -0.05 : 0;
+      cageGroup.add(ring);
+    });
+    const backRing = new THREE.Mesh(new THREE.TorusGeometry(1.22, 0.02, 8, 44), wireMat);
+    backRing.rotation.y = Math.PI / 2;
+    backRing.position.x = -0.32;
+    cageGroup.add(backRing);
+    for (let i = 0; i < 16; i++) {
+      const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 2.44, 6), wireMat);
+      spoke.rotation.x = (i * Math.PI) / 16;
+      cageGroup.add(spoke);
+    }
+    const fanBadge = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.04, 24), matBlackMetal);
+    fanBadge.rotation.z = Math.PI / 2;
+    fanBadge.position.x = 0.02;
+    cageGroup.add(fanBadge);
+
+    // 4.4 现代升降实验桌
+    const deskGroup = new THREE.Group();
+    scene.add(deskGroup);
+    const deskTex = createOakTexture('#ecdbc0', '#cbb28c', false);
+    const deskTop = new THREE.Mesh(
+      new THREE.BoxGeometry(3.2, 0.14, 3.6),
+      new THREE.MeshStandardMaterial({ map: deskTex, roughness: 0.7 })
+    );
+    deskTop.position.set(3.2, DESK_Y - 0.07, 0);
+    deskTop.castShadow = true; deskTop.receiveShadow = true;
+    deskGroup.add(deskTop);
+
+    const matWhite = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3, metalness: 0.12 });
+    const shieldL = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.56, 0.06), matWhite);
+    shieldL.position.set(3.2, DESK_Y + 0.24, -1.78);
+    shieldL.castShadow = true;
+    deskGroup.add(shieldL);
+    const shieldB = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.56, 3.6), matWhite);
+    shieldB.position.set(4.78, DESK_Y + 0.24, 0);
+    shieldB.castShadow = true;
+    deskGroup.add(shieldB);
+
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.28, DESK_Y - 0.22, 0.28), matWhite);
+    leg.position.set(3.3, (DESK_Y - 0.22) / 2 + 0.15, 0);
+    leg.castShadow = true;
+    deskGroup.add(leg);
+    deskGroup.add(new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.1, 0.18), matWhite).translateX(3.3).translateY(0.16));
+    deskGroup.add(new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 2.5), matWhite).translateX(3.3).translateY(0.16));
+    [[2.4, -1.1], [2.4, 1.1], [4.2, -1.1], [4.2, 1.1]].forEach(([wx, wz]) => {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.08, 16), matDarkPlastic);
+      w.rotation.x = Math.PI / 2; w.position.set(wx, 0.08, wz);
+      deskGroup.add(w);
+    });
+
+    // 4.5 精细 130 直流马达 + 黄色夹具 + 铜接线柱
+    const motorGroup = new THREE.Group();
+    motorGroup.position.set(MOTOR_X, MOTOR_Y, 0);
+    scene.add(motorGroup);
+
+    const clamp = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.26, 0.36),
+      new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.38 })
+    );
+    clamp.position.set(0.16, -0.05, 0);
+    clamp.castShadow = true;
+    motorGroup.add(clamp);
+
+    const motorShell = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.21, 0.26),
+      new THREE.MeshStandardMaterial({ color: 0xb0bac5, roughness: 0.26, metalness: 0.78 })
+    );
+    motorShell.position.set(0.18, 0, 0);
+    motorShell.castShadow = true;
+    motorGroup.add(motorShell);
+
+    // 黑色后端盖与铜接线柱
+    const endCap = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.19, 0.24), matDarkPlastic);
+    endCap.position.set(0.41, 0, 0);
+    motorGroup.add(endCap);
+
+    const copperMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.85, roughness: 0.25 });
+    [-0.07, 0.07].forEach(z => {
+      const tab = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.03, 0.03), copperMat);
+      tab.position.set(0.46, 0.01, z);
+      motorGroup.add(tab);
+    });
+
+    // 金属转轴
+    const shaft = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.024, 0.024, 0.44, 18),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.18 })
+    );
+    shaft.rotation.z = Math.PI / 2;
+    shaft.position.set(-0.22, 0, 0);
+    motorGroup.add(shaft);
+
+    // 4.6 高精细 3D 扭转翼型叶片风轮 + 全息直径参考环 + 游标标注
+    const rotorPivot = new THREE.Group();
+    rotorPivot.position.set(-0.36, 0, 0);
+    motorGroup.add(rotorPivot);
+
+    const hubMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
+    const hubCapMat = new THREE.MeshStandardMaterial({ color: 0x1e4e79, roughness: 0.3, metalness: 0.45 });
+    const bladePLAMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.34, metalness: 0.05 });
+    const bladeEdgeMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.32, metalness: 0.1 });
+
+    // 打滑警示红环
+    const slipRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.18, 0.014, 10, 32),
+      new THREE.MeshBasicMaterial({ color: 0xc84b31 })
+    );
+    slipRing.rotation.y = Math.PI / 2;
+    slipRing.visible = false;
+    rotorPivot.add(slipRing);
+
+    const bladesContainer = new THREE.Group();
+    rotorPivot.add(bladesContainer);
+
+    // 自定义 Lofted 3D 扭转翼型叶片几何体
+    function createLoftedAirfoilBlade(bladeLen, pitchRatio) {
+      const spanSegs = 14;
+      const profSegs = 12;
+      const positions = [];
+      const indices = [];
+
+      // 归一化翼型截面 (x: 弦向 -0.5..0.5, y: 厚度)
+      const prof = [];
+      for (let j = 0; j < profSegs; j++) {
+        const a = (j / profSegs) * Math.PI * 2;
+        const cx = 0.5 * Math.cos(a);
+        const camber = 0.045 * (1 - 4 * cx * cx);
+        const thick = 0.085 * Math.sin(a) * (0.75 - 0.35 * cx);
+        prof.push([cx, camber + thick]);
+      }
+
+      for (let i = 0; i <= spanSegs; i++) {
+        const t = i / spanSegs; // 0=叶根, 1=叶尖
+        const r = 0.11 + t * bladeLen;
+
+        // 弦长沿展向平滑渐变（叶中宽、叶尖圆润收窄）
+        const chord = (0.14 + 0.12 * Math.sin(t * Math.PI * 0.85)) * (1 - 0.35 * t * t);
+        const thickScale = 1.0 - 0.55 * t;
+
+        // 真实螺旋扭转角（螺距/直径 ≈ 0.88，叶根攻角大，叶尖平缓）
+        const twist = Math.atan2(pitchRatio * 0.72, 0.38 + t * 1.15);
+        const cosT = Math.cos(twist);
+        const sinT = Math.sin(twist);
+
+        for (let j = 0; j < profSegs; j++) {
+          const lx = prof[j][0] * chord;
+          const ly = prof[j][1] * chord * thickScale;
+          // 绕展向 Y 轴旋转 twist
+          const rx = lx * sinT + ly * cosT;
+          const rz = lx * cosT - ly * sinT;
+          positions.push(rx, r, rz);
+        }
+      }
+
+      for (let i = 0; i < spanSegs; i++) {
+        for (let j = 0; j < profSegs; j++) {
+          const jn = (j + 1) % profSegs;
+          const a = i * profSegs + j;
+          const b = i * profSegs + jn;
+          const c = (i + 1) * profSegs + jn;
+          const d = (i + 1) * profSegs + j;
+          indices.push(a, b, c, a, c, d);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    // 直径到 3D 半径的映射（放大视觉区分度，保持 127:150:175 精确比例）
+    function diaToRadius(D) {
+      return (D / 175) * 1.02;
+    }
+
+    function rebuildRotor(triggerAnim = false) {
+      while (bladesContainer.children.length > 0) {
+        bladesContainer.remove(bladesContainer.children[0]);
+      }
+
+      // 白色 3D 打印连接套轮毂
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.125, 0.2, 28), hubMat);
+      hub.rotation.z = Math.PI / 2;
+      hub.castShadow = true;
+      bladesContainer.add(hub);
+
+      // 深海蓝中心定位螺帽（增强中心视觉锚点）
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.082, 0.06, 6), hubCapMat);
+      cap.rotation.z = Math.PI / 2;
+      cap.position.x = -0.11;
+      bladesContainer.add(cap);
+
+      const radius = diaToRadius(state.diameter);
+      const bladeLen = radius - 0.11;
+      const bladeGeo = createLoftedAirfoilBlade(bladeLen, 0.88);
+
+      for (let i = 0; i < state.blades; i++) {
+        const holder = new THREE.Group();
+        holder.rotation.x = (i * Math.PI * 2) / state.blades;
+
+        // 主 3D 扭转翼型叶片
+        const mesh = new THREE.Mesh(bladeGeo, bladePLAMat);
+        mesh.castShadow = true;
+        holder.add(mesh);
+
+        // 叶根浅青蓝色卡槽定位环（极大增强 2/3/4 片辨识度）
+        const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.06, 12), bladeEdgeMat);
+        collar.position.y = 0.13;
+        holder.add(collar);
+
+        bladesContainer.add(holder);
+      }
+
+      updateHologramRings();
+      updateCaliperSprite();
+
+      if (triggerAnim) {
+        state.animScale = 0.62;
+        state.animVel = 0;
+        state.slowPulseUntil = performance.now() + 1400;
+      }
+    }
+
+    // 4.7 3D 全息工程测量参考环（当前直径实线青环 + 其余两档虚线对照环 + 游标标注）
+    const holoGroup = new THREE.Group();
+    holoGroup.position.set(ROTOR_X, MOTOR_Y, 0);
+    scene.add(holoGroup);
+
+    const refRings = {};
+    [127, 150, 175].forEach(d => {
+      const r = diaToRadius(d);
+      const pts = [];
+      for (let i = 0; i <= 72; i++) {
+        const a = (i / 72) * Math.PI * 2;
+        pts.push(new THREE.Vector3(0, Math.cos(a) * r, Math.sin(a) * r));
+      }
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      const line = new THREE.Line(
+        geo,
+        new THREE.LineDashedMaterial({
+          color: 0x64748b,
+          dashSize: 0.08,
+          gapSize: 0.06,
+          transparent: true,
+          opacity: 0.35
+        })
+      );
+      line.computeLineDistances();
+      holoGroup.add(line);
+      refRings[d] = line;
+    });
+
+    const activeRing = new THREE.Mesh(
+      new THREE.TorusGeometry(diaToRadius(175), 0.012, 8, 64),
+      new THREE.MeshBasicMaterial({ color: 0x0284c7, transparent: true, opacity: 0.85 })
+    );
+    activeRing.rotation.y = Math.PI / 2;
+    holoGroup.add(activeRing);
+
+    const caliperSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: caliperTex, transparent: true, depthTest: false })
+    );
+    caliperSprite.scale.set(1.48, 0.32, 1);
+    holoGroup.add(caliperSprite);
+
+    function updateHologramRings() {
+      const r = diaToRadius(state.diameter);
+      activeRing.geometry.dispose();
+      activeRing.geometry = new THREE.TorusGeometry(r, 0.012, 8, 64);
+      caliperSprite.position.set(0, r + 0.28, 0);
+
+      const showRef = (state.mode === 'diameter' || state.mode === 'blades');
+      activeRing.material.opacity = showRef ? 0.9 : 0.22;
+      caliperSprite.visible = showRef;
+      [127, 150, 175].forEach(d => {
+        refRings[d].visible = showRef && (d !== state.diameter);
+      });
+    }
+
+    // 4.8 30 cm 不锈钢直尺（1 cm 网格稳态锁定 vs 0 cm 抵框倾斜）
+    const rulerGroup = new THREE.Group();
+    scene.add(rulerGroup);
+
+    const rulerMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(3.85, 0.018, 0.26),
+      new THREE.MeshStandardMaterial({ map: createRulerTexture(), roughness: 0.26, metalness: 0.6 })
+    );
+    rulerMesh.castShadow = true;
+    rulerGroup.add(rulerMesh);
+
+    // 1cm 锁定青色光圈
+    const lockHalo = new THREE.Mesh(
+      new THREE.TorusGeometry(0.15, 0.012, 8, 28),
+      new THREE.MeshBasicMaterial({ color: 0x0284c7, transparent: true, opacity: 0.85 })
+    );
+    lockHalo.rotation.x = Math.PI / 2;
+    lockHalo.position.set(-1.72, 0.02, 0);
+    rulerGroup.add(lockHalo);
+
+    const rulerWarnBox = new THREE.Mesh(
+      new THREE.BoxGeometry(3.9, 0.06, 0.32),
+      new THREE.MeshBasicMaterial({ color: 0xc84b31, wireframe: true })
+    );
+    rulerWarnBox.visible = false;
+    rulerGroup.add(rulerWarnBox);
+
+    // 4.9 红绿鳄鱼夹导线与立体橙黑数字万用表
+    const meterGroup = new THREE.Group();
+    meterGroup.position.set(3.45, DESK_Y, 0.92);
+    meterGroup.rotation.y = -0.32;
+    scene.add(meterGroup);
+
+    const meterCase = new THREE.Mesh(
+      new THREE.BoxGeometry(0.92, 0.22, 1.48),
+      new THREE.MeshStandardMaterial({ color: 0xd96b27, roughness: 0.52 })
+    );
+    meterCase.position.y = 0.11; meterCase.castShadow = true;
+    meterGroup.add(meterCase);
+
+    const meterFace = new THREE.Mesh(
+      new THREE.BoxGeometry(0.8, 0.04, 1.36),
+      new THREE.MeshStandardMaterial({ color: 0x262b30, roughness: 0.5 })
+    );
+    meterFace.position.y = 0.22;
+    meterGroup.add(meterFace);
+
+    const meterLCD = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.68, 0.34),
+      new THREE.MeshBasicMaterial({ map: lcdTex })
+    );
+    meterLCD.rotation.x = -Math.PI / 2;
+    meterLCD.position.set(0, 0.245, -0.38);
+    meterGroup.add(meterLCD);
+
+    const dial = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.22, 0.24, 0.07, 24),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4 })
+    );
+    dial.position.set(0, 0.26, 0.18);
+    meterGroup.add(dial);
+
+    function makeWire(pts, hex) {
+      const curve = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(p[0], p[1], p[2])));
+      const m = new THREE.Mesh(
+        new THREE.TubeGeometry(curve, 24, 0.015, 8, false),
+        new THREE.MeshStandardMaterial({ color: hex, roughness: 0.45 })
+      );
+      m.castShadow = true;
+      scene.add(m);
+    }
+    makeWire([
+      [MOTOR_X + 0.46, MOTOR_Y + 0.01, -0.07],
+      [2.45, DESK_Y + 0.05, -0.14],
+      [2.95, DESK_Y + 0.04, 0.35],
+      [3.28, DESK_Y + 0.22, 1.32]
+    ], 0xdc2626);
+    makeWire([
+      [MOTOR_X + 0.46, MOTOR_Y + 0.01, 0.07],
+      [2.35, DESK_Y + 0.05, 0.32],
+      [2.85, DESK_Y + 0.04, 0.82],
+      [3.42, DESK_Y + 0.22, 1.40]
+    ], 0x16a34a);
+
+    // 4.10 流道旁杂物障碍物（关闭“净空抑湍流”时显现）
+    const obstacleGroup = new THREE.Group();
+    obstacleGroup.visible = false;
+    scene.add(obstacleGroup);
+
+    const box1 = new THREE.Mesh(
+      new THREE.BoxGeometry(0.72, 0.62, 0.62),
+      new THREE.MeshStandardMaterial({ color: 0xc89f72, roughness: 0.85 })
+    );
+    box1.position.set(1.92, DESK_Y + 0.31, -0.95);
+    box1.castShadow = true;
+    obstacleGroup.add(box1);
+
+    const bookStack = new THREE.Mesh(
+      new THREE.BoxGeometry(0.48, 0.42, 0.56),
+      new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.65 })
+    );
+    bookStack.position.set(1.9, DESK_Y + 0.21, 0.98);
+    bookStack.castShadow = true;
+    obstacleGroup.add(bookStack);
+
+    // 4.11 3D 空气动力学流线粒子
+    const P_COUNT = 240;
+    const pPos = new Float32Array(P_COUNT * 3);
+    const pMeta = Array.from({ length: P_COUNT }, () => ({
+      t: Math.random(),
+      r: Math.sqrt(Math.random()) * 1.05,
+      ang: Math.random() * Math.PI * 2,
+      spd: 0.009 + Math.random() * 0.007,
+      ph: Math.random() * Math.PI * 2
+    }));
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+    const pMat = new THREE.PointsMaterial({ color: 0x0284c7, size: 0.072, transparent: true, opacity: 0.55 });
+    const airflow = new THREE.Points(pGeo, pMat);
+    scene.add(airflow);
+
+    function updateAirflow(time, yawRad) {
+      pMat.color.setHex(state.cleanFlow ? 0x0284c7 : 0xc84b31);
+      const cY = Math.cos(yawRad), sY = Math.sin(yawRad);
+      for (let i = 0; i < P_COUNT; i++) {
+        const m = pMeta[i];
+        m.t += m.spd;
+        if (m.t > 1) m.t -= 1;
+        const dist = 0.4 + m.t * 4.8;
+        const ly = Math.sin(m.ang) * m.r;
+        const lz = Math.cos(m.ang) * m.r;
+        const tY = state.cleanFlow ? 0 : Math.sin(time * 0.01 + m.ph + m.t * 12) * 0.34 * m.t;
+        const tZ = state.cleanFlow ? 0 : Math.cos(time * 0.012 + m.ph + m.t * 10) * 0.38 * m.t;
+        pPos[i * 3]     = FAN_X + dist * cY + lz * sY;
+        pPos[i * 3 + 1] = MOTOR_Y + ly + tY;
+        pPos[i * 3 + 2] = -dist * sY + lz * cY + tZ;
+      }
+      pGeo.attributes.position.needsUpdate = true;
+    }
+
+    /* =========================================================================
+       5. 抽屉内实时高清拟合图表
+       ========================================================================= */
+    const fitCanvas = document.getElementById('fitChart');
+    const fCtx = fitCanvas.getContext('2d');
+
+    function drawFitChart(phy) {
+      const W = fitCanvas.width, H = fitCanvas.height;
+      fCtx.clearRect(0, 0, W, H);
+      const pad = { l: 58, r: 22, t: 24, b: 44 };
+      const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+
+      fCtx.strokeStyle = '#94a3b8';
+      fCtx.lineWidth = 2;
+      fCtx.beginPath();
+      fCtx.moveTo(pad.l, pad.t);
+      fCtx.lineTo(pad.l, H - pad.b);
+      fCtx.lineTo(W - pad.r, H - pad.b);
+      fCtx.stroke();
+
+      const maxY = 120;
+      fCtx.font = 'bold 17px JetBrains Mono';
+      fCtx.fillStyle = '#64748b';
+      for (let y = 0; y <= 120; y += 30) {
+        const py = H - pad.b - (y / maxY) * ph;
+        fCtx.strokeStyle = '#e2e8f0';
+        fCtx.lineWidth = 1;
+        fCtx.beginPath(); fCtx.moveTo(pad.l, py); fCtx.lineTo(W - pad.r, py); fCtx.stroke();
+        fCtx.fillText(String(y), 14, py + 6);
+      }
+      fCtx.fillText('U(mV)', 4, 16);
+
+      if (state.mode === 'yaw') {
+        const toX = c2 => pad.l + (c2 / 1.08) * pw;
+        const toY = u => H - pad.b - (Math.max(0, Math.min(maxY, u)) / maxY) * ph;
+        [0, 0.25, 0.5, 0.75, 1.0].forEach(v => fCtx.fillText(v.toFixed(2), toX(v) - 18, H - 14));
+        fCtx.fillText('cos²θ', W - 56, H - 14);
+
+        fCtx.strokeStyle = '#1e4e79';
+        fCtx.lineWidth = 3;
+        fCtx.setLineDash([8, 6]);
+        fCtx.beginPath();
+        fCtx.moveTo(toX(21.6444 / 94.4424), toY(0));
+        fCtx.lineTo(toX(1.04), toY(94.4424 * 1.04 - 21.6444));
+        fCtx.stroke();
+        fCtx.setLineDash([]);
+
+        REAL_DATA.yaw.forEach(pt => {
+          const c2 = Math.cos(pt.deg * Math.PI / 180) ** 2;
+          fCtx.beginPath();
+          fCtx.arc(toX(c2), toY(pt.u), 6.5, 0, Math.PI * 2);
+          fCtx.fillStyle = '#1e4e79';
+          fCtx.fill();
+        });
+
+        const curC2 = Math.cos(state.yaw * Math.PI / 180) ** 2;
+        fCtx.beginPath();
+        fCtx.arc(toX(curC2), toY(phy.midU), 10, 0, Math.PI * 2);
+        fCtx.fillStyle = 'rgba(200, 75, 49, 0.28)';
+        fCtx.fill();
+        fCtx.strokeStyle = '#c84b31';
+        fCtx.lineWidth = 3;
+        fCtx.stroke();
+
+      } else if (state.mode === 'diameter') {
+        const minX = 0.005, maxX = 0.0085;
+        const toX = inv => pad.l + ((inv - minX) / (maxX - minX)) * pw;
+        const toY = u => H - pad.b - (Math.max(0, Math.min(maxY, u)) / maxY) * ph;
+        [0.005, 0.006, 0.007, 0.008].forEach(v => fCtx.fillText(v.toFixed(3), toX(v) - 24, H - 14));
+        fCtx.fillText('1/D', W - 40, H - 14);
+
+        fCtx.strokeStyle = '#1e4e79';
+        fCtx.lineWidth = 3;
+        fCtx.beginPath();
+        for (let d = 190; d >= 120; d--) {
+          const px = toX(1 / d), py = toY(modelDiameter(d));
+          if (d === 190) fCtx.moveTo(px, py); else fCtx.lineTo(px, py);
+        }
+        fCtx.stroke();
+
+        REAL_DATA.diameter.forEach(pt => {
+          fCtx.beginPath();
+          fCtx.arc(toX(1 / pt.d), toY(pt.u), 7, 0, Math.PI * 2);
+          fCtx.fillStyle = '#1e4e79';
+          fCtx.fill();
+        });
+
+        fCtx.beginPath();
+        fCtx.arc(toX(1 / state.diameter), toY(phy.midU), 10, 0, Math.PI * 2);
+        fCtx.fillStyle = 'rgba(200, 75, 49, 0.28)';
+        fCtx.fill();
+        fCtx.strokeStyle = '#c84b31';
+        fCtx.lineWidth = 3;
+        fCtx.stroke();
+
+      } else {
+        const toY = u => H - pad.b - (Math.max(0, Math.min(maxY, u)) / maxY) * ph;
+        const bw = 76, gap = (pw - bw * 3) / 4;
+        REAL_DATA.blades.forEach((b, idx) => {
+          const bx = pad.l + gap + idx * (bw + gap);
+          const isCur = b.n === state.blades;
+          const val = isCur ? phy.midU : b.u;
+          const by = toY(val);
+          fCtx.fillStyle = isCur ? '#c84b31' : '#94a3b8';
+          fCtx.fillRect(bx, by, bw, H - pad.b - by);
+
+          const eMin = isCur ? phy.minU : b.min;
+          const eMax = isCur ? phy.maxU : b.max;
+          const cx = bx + bw / 2;
+          fCtx.strokeStyle = '#0f172a';
+          fCtx.lineWidth = 2.5;
+          fCtx.beginPath();
+          fCtx.moveTo(cx, toY(eMax)); fCtx.lineTo(cx, toY(eMin));
+          fCtx.moveTo(cx - 10, toY(eMax)); fCtx.lineTo(cx + 10, toY(eMax));
+          fCtx.moveTo(cx - 10, toY(eMin)); fCtx.lineTo(cx + 10, toY(eMin));
+          fCtx.stroke();
+
+          fCtx.fillStyle = '#1e293b';
+          fCtx.fillText(val.toFixed(0), cx - 16, toY(eMax) - 8);
+          fCtx.fillStyle = '#475569';
+          fCtx.fillText(b.n + '片', cx - 16, H - 14);
+        });
+      }
+    }
+
+    /* =========================================================================
+       6. UI 交互与自动黄金运镜
+       ========================================================================= */
+    function switchMode(mode) {
+      state.mode = mode;
+      document.querySelectorAll('#modeTabs .mode-tab').forEach(b => {
+        b.classList.toggle('active', b.dataset.mode === mode);
+      });
+      document.getElementById('ctrlYaw').style.display = mode === 'yaw' ? 'flex' : 'none';
+      document.getElementById('ctrlDia').style.display = mode === 'diameter' ? 'flex' : 'none';
+      document.getElementById('ctrlBlades').style.display = mode === 'blades' ? 'flex' : 'none';
+
+      if (mode === 'yaw') {
+        state.diameter = 175;
+        state.blades = 3;
+        document.getElementById('drawerTitle').textContent = '偏航角拟合：U vs cos²θ';
+        document.getElementById('drawerFormula').textContent = 'U = 94.4424 cos²θ − 21.6444';
+        document.getElementById('drawerR2').textContent = 'R² = 0.9961';
+        setCameraView('overview');
+      } else if (mode === 'diameter') {
+        state.yaw = 0;
+        state.blades = 3;
+        document.getElementById('drawerTitle').textContent = '叶片直径拟合：U vs 1/D';
+        document.getElementById('drawerFormula').textContent = 'U = 14982.05/D − 3.5443×10⁹/D⁴';
+        document.getElementById('drawerR2').textContent = 'R² = 0.9923';
+        setCameraView('rotor');
+      } else {
+        state.yaw = 0;
+        state.diameter = 127;
+        document.getElementById('drawerTitle').textContent = '叶片数量对比（含误差棒）';
+        document.getElementById('drawerFormula').textContent = '2片:104 | 3片:104 | 4片:110 mV';
+        document.getElementById('drawerR2').textContent = '差异较小';
+        setCameraView('rotor');
+      }
+
+      syncVarControls();
+      rebuildRotor(true);
+    }
+
+    function syncVarControls() {
+      document.getElementById('sliderYaw').value = state.yaw;
+      document.getElementById('lblYaw').textContent = state.yaw + '°';
+      document.querySelectorAll('#yawBtns .q-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.v) === state.yaw));
+      document.querySelectorAll('#diaBtns .big-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.v) === state.diameter));
+      document.querySelectorAll('#bladeBtns .big-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.v) === state.blades));
+    }
+
+    function syncPrecisionUI() {
+      document.getElementById('pHub').classList.toggle('off', !state.hubTight);
+      document.getElementById('pRuler').classList.toggle('off', !state.ruler1cm);
+      document.getElementById('pFlow').classList.toggle('off', !state.cleanFlow);
+      document.getElementById('pAlign').classList.toggle('off', !state.aligned);
+
+      const anyOff = !(state.hubTight && state.ruler1cm && state.cleanFlow && state.aligned);
+      const cBtn = document.getElementById('btnCompare');
+      cBtn.classList.toggle('active', anyOff);
+      cBtn.textContent = anyOff ? '恢复规范' : '误差对比';
+
+      slipRing.visible = !state.hubTight;
+      hubMat.color.setHex(state.hubTight ? 0xf8fafc : 0xfca5a5);
+      rulerWarnBox.visible = !state.ruler1cm;
+      lockHalo.visible = state.ruler1cm;
+      obstacleGroup.visible = !state.cleanFlow;
+      baseTapeMat.color.setHex(state.aligned ? 0xffffff : 0xc84b31);
+      biasArc.visible = !state.aligned;
+    }
+
+    function toggleDrawer(open) {
+      state.drawerOpen = (typeof open === 'boolean') ? open : !state.drawerOpen;
+      document.getElementById('chartDrawer').classList.toggle('open', state.drawerOpen);
+      document.getElementById('hudPill').style.opacity = state.drawerOpen ? '0' : '1';
+      document.getElementById('hudPill').style.pointerEvents = state.drawerOpen ? 'none' : 'auto';
+      document.getElementById('btnDrawerTop').classList.toggle('active', state.drawerOpen);
+    }
+
+    // 绑定事件
+    document.getElementById('camBar').addEventListener('click', e => {
+      const btn = e.target.closest('.t-btn[data-view]');
+      if (btn) setCameraView(btn.dataset.view);
+    });
+    document.getElementById('btnSlow').addEventListener('click', () => {
+      state.slowMo = !state.slowMo;
+      document.getElementById('btnSlow').classList.toggle('active', state.slowMo);
+    });
+    document.getElementById('btnDrawerTop').addEventListener('click', () => toggleDrawer());
+    document.getElementById('btnDrawerPill').addEventListener('click', () => toggleDrawer(true));
+    document.getElementById('btnDrawerClose').addEventListener('click', () => toggleDrawer(false));
+
+    document.getElementById('btnClean').addEventListener('click', () => document.body.classList.add('clean-mode'));
+    document.getElementById('exitCleanBtn').addEventListener('click', () => document.body.classList.remove('clean-mode'));
+
+    document.getElementById('modeTabs').addEventListener('click', e => {
+      const btn = e.target.closest('.mode-tab');
+      if (btn) switchMode(btn.dataset.mode);
+    });
+
+    document.getElementById('sliderYaw').addEventListener('input', e => {
+      state.yaw = Number(e.target.value);
+      syncVarControls();
+      updateCaliperSprite();
+    });
+    document.getElementById('yawBtns').addEventListener('click', e => {
+      const btn = e.target.closest('.q-btn');
+      if (!btn) return;
+      state.yaw = Number(btn.dataset.v);
+      syncVarControls();
+      updateCaliperSprite();
+    });
+
+    document.getElementById('diaBtns').addEventListener('click', e => {
+      const btn = e.target.closest('.big-btn');
+      if (!btn) return;
+      state.diameter = Number(btn.dataset.v);
+      syncVarControls();
+      rebuildRotor(true);
+    });
+    document.getElementById('bladeBtns').addEventListener('click', e => {
+      const btn = e.target.closest('.big-btn');
+      if (!btn) return;
+      state.blades = Number(btn.dataset.v);
+      syncVarControls();
+      rebuildRotor(true);
+    });
+
+    document.getElementById('pHub').addEventListener('click', () => { state.hubTight = !state.hubTight; syncPrecisionUI(); });
+    document.getElementById('pRuler').addEventListener('click', () => { state.ruler1cm = !state.ruler1cm; syncPrecisionUI(); });
+    document.getElementById('pFlow').addEventListener('click', () => { state.cleanFlow = !state.cleanFlow; syncPrecisionUI(); });
+    document.getElementById('pAlign').addEventListener('click', () => { state.aligned = !state.aligned; syncPrecisionUI(); });
+    document.getElementById('btnCompare').addEventListener('click', () => {
+      const anyOff = !(state.hubTight && state.ruler1cm && state.cleanFlow && state.aligned);
+      const next = anyOff; // 若有任何一项关闭则一键全开，否则一键全关
+      state.hubTight = state.ruler1cm = state.cleanFlow = state.aligned = next;
+      syncPrecisionUI();
+    });
+
+    /* =========================================================================
+       7. 主渲染与物理动画循环
+       ========================================================================= */
+    let lastHud = 0;
+
+    function animate(time) {
+      requestAnimationFrame(animate);
+
+      // 1) 平滑更新轨道相机
+      camCtrl.target.lerp(camCtrl.goalTarget, 0.1);
+      camCtrl.sph.theta += (camCtrl.goalSph.theta - camCtrl.sph.theta) * 0.1;
+      camCtrl.sph.phi += (camCtrl.goalSph.phi - camCtrl.sph.phi) * 0.1;
+      camCtrl.sph.radius += (camCtrl.goalSph.radius - camCtrl.sph.radius) * 0.1;
+
+      const sPhi = Math.sin(camCtrl.sph.phi);
+      camera.position.set(
+        camCtrl.target.x + camCtrl.sph.radius * sPhi * Math.sin(camCtrl.sph.theta),
+        camCtrl.target.y + camCtrl.sph.radius * Math.cos(camCtrl.sph.phi),
+        camCtrl.target.z + camCtrl.sph.radius * sPhi * Math.cos(camCtrl.sph.theta)
+      );
+      camera.lookAt(camCtrl.target);
+
+      // 2) 物理计算与风扇偏航旋转
+      const phy = computePhysics();
+      const targetRad = phy.effYaw * Math.PI / 180;
+      fanGroup.rotation.y += (targetRad - fanGroup.rotation.y) * 0.12;
+
+      // 偏差弧线跟随当前偏航角
+      biasArc.rotation.z = state.yaw * Math.PI / 180;
+
+      // 地面对应刻度胶带高亮
+      rayAngles.forEach(deg => {
+        const isNear = Math.abs(deg - state.yaw) < 2;
+        if (!state.aligned && isNear) tapeMats[deg].color.setHex(0xc84b31);
+        else tapeMats[deg].color.setHex(isNear ? 0x0284c7 : 0xffffff);
+      });
+
+      // 3) 工业风扇扇叶旋转
+      state.fanBladeAngle += state.slowMo ? 0.08 : 0.24;
+      fanBladesGroup.rotation.x = state.fanBladeAngle;
+
+      // 4) 微型风轮弹性缩放与清晰可数转速
+      const springK = 0.16, damp = 0.72;
+      state.animVel = (state.animVel + (1.0 - state.animScale) * springK) * damp;
+      state.animScale += state.animVel;
+      bladesContainer.scale.setScalar(state.animScale);
+
+      const inPulse = time < state.slowPulseUntil;
+      const speedFactor = (state.slowMo || inPulse) ? 0.28 : 1.0;
+      // 科学映射视觉角速度：满载时约 0.13 rad/frame，肉眼清晰可数 2/3/4 片而不频闪
+      const omega = phy.stalled ? 0 : (phy.midU / 110) * 0.135 * speedFactor;
+      state.rotorAngle += omega;
+      bladesContainer.rotation.x = state.rotorAngle;
+
+      if (!state.hubTight && !phy.stalled) {
+        rotorPivot.position.y = Math.sin(time * 0.04) * 0.032;
+        rotorPivot.position.z = Math.cos(time * 0.048) * 0.032;
+      } else {
+        rotorPivot.position.y = 0;
+        rotorPivot.position.z = 0;
+      }
+
+      // 5) 30 cm 钢直尺姿态
+      if (state.ruler1cm) {
+        rulerGroup.position.set(-0.22, DESK_Y + 0.03, 0.56);
+        rulerGroup.rotation.set(0, 0, 0);
+      } else {
+        rulerGroup.position.set(-0.08, DESK_Y + 0.09, 0.62);
+        rulerGroup.rotation.set(Math.sin(time * 0.008) * 0.04, 0.09, 0.08);
+      }
+
+      // 6) 更新 3D 气流粒子
+      updateAirflow(time, fanGroup.rotation.y);
+
+      // 7) 约 5Hz 更新 LCD、迷你胶囊与抽屉图表
+      if (time - lastHud > 180) {
+        lastHud = time;
+        const jitter = (Math.random() * 2 - 1) * phy.noiseHalf;
+        state.liveVoltage = Math.max(0, phy.midU + jitter);
+
+        document.getElementById('hudVal').textContent = state.liveVoltage.toFixed(1);
+        document.getElementById('hudNoise').textContent = `±${phy.noiseHalf.toFixed(1)} mV`;
+        update3DLCD(state.liveVoltage);
+
+        const badge = document.getElementById('hudBadge');
+        const note = document.getElementById('drawerNote');
+        const offList = [];
+        if (!state.hubTight) offList.push('连接套打滑');
+        if (!state.ruler1cm) offList.push('0cm倾斜');
+        if (!state.cleanFlow) offList.push('杂物湍流');
+        if (!state.aligned) offList.push('量角器偏心');
+
+        if (phy.stalled) {
+          badge.className = 'status-badge stall';
+          badge.textContent = '临界停转';
+          note.className = 'drawer-note warn';
+          note.textContent = '偏航角达临界值，驱动转矩不足以克服摩擦，风轮停转。';
+        } else if (offList.length > 0) {
+          badge.className = 'status-badge warn';
+          badge.textContent = '误差偏大';
+          note.className = 'drawer-note warn';
+          note.textContent = `已关闭【${offList.join('、')}】，读数明显偏离理论曲线。`;
+        } else {
+          badge.className = 'status-badge ok';
+          badge.textContent = '稳定运行';
+          note.className = 'drawer-note';
+          note.textContent = '四项精度控制全开：实测点紧贴拟合曲线。';
+        }
+
+        document.getElementById('stIdeal').textContent = `${phy.idealU.toFixed(1)} mV`;
+        document.getElementById('stMid').textContent = `${phy.midU.toFixed(1)} mV`;
+        document.getElementById('stRange').textContent = `${phy.minU.toFixed(0)}–${phy.maxU.toFixed(0)}`;
+
+        if (state.drawerOpen) drawFitChart(phy);
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    window.onload = function () {
+      update3DLCD(72.5);
+      syncPrecisionUI();
+      switchMode('yaw');
+      requestAnimationFrame(animate);
+      const lo = document.getElementById('loadingOverlay');
+      if (lo) setTimeout(() => lo.classList.add('hidden'), 120);
+    };
+  </script>
+</body>
+</html>
